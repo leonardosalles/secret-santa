@@ -46,7 +46,7 @@ As regras do Firestore precisam permitir a transação que atualiza `picked` dos
 
 ## Equipes da gincana
 
-O cartão “A turma virou competição” abre a seleção de jogadores. Informe o número de jogadores por equipe. Cada jogador entra exatamente uma vez; os times são preenchidos até esse limite e a última equipe fica com os participantes restantes. Por exemplo, 15 jogadores com limite de 4 formam equipes de 4, 4, 4 e 3. As equipes seguem a sequência Alfa, Beta, Gama, Delta, Épsilon, Zeta, Eta e Teta, com cores próprias e brasões de letras gregas. Os integrantes são embaralhados a cada sorteio.
+O cartão “A turma virou competição” abre a seleção de jogadores. Informe o número de jogadores por equipe. Cada jogador entra exatamente uma vez; os times são preenchidos até esse tamanho e a última equipe fica com os participantes restantes. Quando sobra apenas uma pessoa e já existe um time completo, ela entra nesse último time, que fica com um jogador a mais. Por exemplo, 15 jogadores com limite de 4 formam equipes de 4, 4, 4 e 3; 13 jogadores formam equipes de 4, 4 e 5. As equipes seguem a sequência Alfa, Beta, Gama, Delta, Épsilon, Zeta, Eta e Teta, com cores próprias e brasões de letras gregas. Os integrantes são embaralhados a cada sorteio.
 
 Cada geração cria um documento em `editions/{NEXT_PUBLIC_APP_YEAR}/teamDraws/{id}` com `teams` (nome, cor, brasão, IDs e nomes dos jogadores), `playersPerTeam`, `drawnBy`, `year` e `createdAt` do servidor. A modal recupera o resultado mais recente e permite novos sorteios sem apagar os anteriores. As regras do Firestore precisam permitir leitura e criação nessa coleção. Nenhum dado de amigo secreto é copiado para os times.
 

@@ -31,13 +31,11 @@ test('equal teams include every selected player exactly once with unique identit
     }
   }
 });
-test('remaining players form a smaller last team, including a single player', () => {
-  for (const total of [1, 2, 9, 15, 17, 40]) {
+test('a lone leftover joins a full team while larger remainders keep a smaller team', () => {
+  for (const [total, expected] of [[1, [1]], [2, [2]], [5, [5]], [9, [4, 5]], [13, [4, 4, 5]], [15, [4, 4, 4, 3]], [17, [4, 4, 4, 5]], [18, [4, 4, 4, 4, 2]], [40, Array(10).fill(4)]]) {
     const players = Array.from({ length: total }, (_, i) => ({ id: String(i), name: String(i) }));
     const teams = drawTeams(players, 4);
-    assert.equal(teams.length, Math.ceil(total / 4));
-    for (const team of teams.slice(0, -1)) assert.equal(team.members.length, 4);
-    assert.equal(teams.at(-1).members.length, total % 4 || 4);
+    assert.deepEqual(Array.from(teams, team => team.members.length), expected);
     assert.equal(new Set(teams.flatMap(t => t.members.map(p => p.id))).size, total);
     assert.equal(new Set(teams.map(t => t.name)).size, teams.length);
   }

@@ -7,7 +7,7 @@ import styles from "./TeamsModal.module.css";
 import Modal from "./ui/Modal";
 import { db } from "@/lib/firebase";
 import { APP_YEAR, IS_TEST_MODE, runFirebaseWrite } from "@/lib/app-config";
-import { drawTeams, getTeamIdentity, type GincanaTeam, type TeamMember } from "@/utils/teams";
+import { drawTeams, getTeamIdentity, getTeamSizes, type GincanaTeam, type TeamMember } from "@/utils/teams";
 
 const letters = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ"];
 function TeamBadge({ team }: { team: GincanaTeam }) {
@@ -47,8 +47,8 @@ export default function TeamsModal({ open, onClose, users, userId, loading, user
   }, []);
   const selectedUsers = users.filter(user => selected === null || selected.includes(user.id));
   const valid = Number.isSafeInteger(playersPerTeam) && playersPerTeam > 0 && selectedUsers.length > 0;
-  const teamCount = valid ? Math.ceil(selectedUsers.length / playersPerTeam) : 0;
-  const lastTeamSize = valid ? selectedUsers.length % playersPerTeam : 0;
+  const teamSizes = valid ? getTeamSizes(selectedUsers.length, playersPerTeam) : [];
+  const teamCount = teamSizes.length;
   const generate = async () => {
     if (busy.current || !valid || !userId || loading || usersError || historyLoading || historyError) return;
     busy.current = true;
@@ -76,7 +76,7 @@ export default function TeamsModal({ open, onClose, users, userId, loading, user
         <div className={styles.step}><span>02</span><h3>Defina os times</h3></div>
         <div className={styles.settings}><label htmlFor="players-per-team">Jogadores por equipe</label><input id="players-per-team" type="number" min={1} step={1} value={playersPerTeam || ""} onChange={e => setPlayersPerTeam(Number(e.target.value))} /></div>
       </fieldset>
-      <p className={`mt-3 text-xs ${valid ? "text-lime-200" : "text-amber-200"}`} role="status">{valid ? `${teamCount} ${teamCount === 1 ? "equipe" : "equipes"} · até ${playersPerTeam} jogadores por equipe${lastTeamSize ? ` · última equipe com ${lastTeamSize}` : ""} · ninguém fica de fora` : "Selecione participantes e informe quantos jogadores cada equipe deve ter."}</p>
+      <p className={`mt-3 text-xs ${valid ? "text-lime-200" : "text-amber-200"}`} role="status">{valid ? `${teamCount} ${teamCount === 1 ? "equipe" : "equipes"} · ${teamSizes.join(" / ")} jogadores · ninguém fica de fora` : "Selecione participantes e informe quantos jogadores cada equipe deve ter."}</p>
       {(error || historyError || usersError) && <p role="alert" className="mt-4 text-sm text-red-300">{error || historyError || usersError}</p>}
       <button onClick={generate} disabled={!valid || saving || loading || historyLoading || !!historyError || !!usersError || !userId} className={styles.generate}>{saving ? <LoaderCircle className="animate-spin" size={18} /> : <Shuffle size={18} />}{saving ? "Salvando os times..." : historyLoading ? "Carregando sorteio..." : teams.length ? "Gerar novo sorteio" : "Sortear equipes"}</button>
       {teams.length > 0 && <section className="mt-7" aria-live="polite"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold"><Trophy size={17} className="mr-2 inline text-amber-300" />Times na arena</h3><span className="text-xs text-gray-400">{saved ? IS_TEST_MODE ? "Prévia desta sessão" : "Sorteio salvo no Firebase" : ""}</span></div><div className={styles.teams}>{teams.map(team => <article key={team.name} className={styles.team} style={{ borderColor: `${team.color}55` }}><TeamBadge team={team} /><h4 style={{ color: team.color }}>{team.name}</h4><span className="text-xs text-gray-400">{team.members.length} jogadores</span><ol>{team.members.map((member, i) => <li key={member.id}><span>{String(i + 1).padStart(2, "0")}</span>{member.name}</li>)}</ol></article>)}</div><p className="mt-3 text-xs text-gray-400">Gerar novamente embaralha os jogadores entre as equipes. O último sorteio salvo aparece ao voltar.</p></section>}

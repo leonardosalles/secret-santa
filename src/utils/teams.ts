@@ -19,6 +19,17 @@ export function getTeamIdentity(index: number) {
   return { ...identity, name: round ? `${identity.name} ${round + 1}` : identity.name };
 }
 
+// A lone leftover joins the last full team instead of playing alone.
+export function getTeamSizes(total: number, playersPerTeam: number): number[] {
+  if (!Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(playersPerTeam) || playersPerTeam < 1) return [];
+  const fullTeams = Math.floor(total / playersPerTeam);
+  const remainder = total % playersPerTeam;
+  const sizes = Array<number>(fullTeams).fill(playersPerTeam);
+  if (remainder === 1 && fullTeams > 0) sizes[sizes.length - 1]++;
+  else if (remainder > 0) sizes.push(remainder);
+  return sizes;
+}
+
 export function drawTeams(members: TeamMember[], playersPerTeam: number): GincanaTeam[] {
   if (!Number.isSafeInteger(playersPerTeam) || playersPerTeam < 1 || members.length < 1) {
     throw new Error("Selecione participantes e informe um número inteiro de jogadores por equipe maior que zero.");
@@ -33,8 +44,13 @@ export function drawTeams(members: TeamMember[], playersPerTeam: number): Gincan
     return result;
   }
   const shuffled = shuffle(members);
-  const count = Math.ceil(members.length / playersPerTeam);
-  return Array.from({ length: count }, (_, index) => ({
-    ...getTeamIdentity(index), members: shuffled.slice(index * playersPerTeam, (index + 1) * playersPerTeam).map(({ id, name }) => ({ id, name })),
-  }));
+  let offset = 0;
+  return getTeamSizes(members.length, playersPerTeam).map((size, index) => {
+    const team = {
+      ...getTeamIdentity(index),
+      members: shuffled.slice(offset, offset + size).map(({ id, name }) => ({ id, name })),
+    };
+    offset += size;
+    return team;
+  });
 }
