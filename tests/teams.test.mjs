@@ -51,3 +51,48 @@ test('invalid sizes, empty selections and duplicate players are rejected', () =>
   assert.throws(() => drawTeams([], 2));
   assert.throws(() => drawTeams([players[0], players[0]], 2));
 });
+
+const familyRules = [
+  ['0pAgpLw2v0fX8jSAOa4S', ['8XMSxkx4o76ovr8ZbXGt', 'QinPsdEHNsXIVE8m8Piy']],
+  ['FJqwCjA3770jm14dXQKC', ['4BLEK67LGLBqGHXZUafB', 'JHhttKvVQ6adlEP0VYst']],
+  ['s94PdCMZ7iHdK1A4VTmt', ['A6a8F2BPiWITLBDmOE11']],
+];
+const toMembers = ids => ids.map(id => ({ id, name: id }));
+function assertFamilies(teams, rules = familyRules) {
+  for (const [id, companions] of rules) {
+    const team = teams.find(team => team.members.some(member => member.id === id));
+    assert.ok(team);
+    assert.ok(team.members.some(member => companions.includes(member.id)));
+  }
+}
+test('every repeated team draw keeps each child and the fixed pair with their companions', () => {
+  const ids = [...familyRules.flatMap(([id, companions]) => [id, ...companions]), ...Array.from({ length: 9 }, (_, i) => `other-${i}`)];
+  const before = JSON.stringify(ids);
+  for (const size of [2, 3, 4, 5, 20]) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const teams = drawTeams(toMembers(ids), size);
+      assertFamilies(teams);
+      const drawnIds = teams.flatMap(team => team.members.map(member => member.id));
+      assert.deepEqual([...drawnIds].sort(), [...ids].sort());
+      assert.equal(new Set(drawnIds).size, ids.length);
+    }
+  }
+  assert.equal(JSON.stringify(ids), before);
+});
+test('either allowed parent works even if the other parent is not selected', () => {
+  for (const [child, parents] of familyRules) {
+    for (const parent of parents) {
+      const teams = drawTeams(toMembers([child, parent, 'other-1', 'other-2', 'other-3']), 2);
+      assertFamilies(teams, [[child, [parent]]]);
+    }
+  }
+});
+test('missing required companions and impossible team capacities fail without splitting pairs', () => {
+  for (const [child] of familyRules) {
+    assert.throws(() => drawTeams(toMembers([child, 'unrelated']), 2), /acompanhantes/);
+  }
+  const paired = toMembers(familyRules.flatMap(([child, parents]) => [child, parents[0]]));
+  assert.throws(() => drawTeams(paired, 1), /tamanho de equipe/);
+  assert.throws(() => drawTeams(paired, 3), /tamanho de equipe/);
+  assertFamilies(drawTeams(paired, 2));
+});

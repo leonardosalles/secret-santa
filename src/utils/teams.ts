@@ -30,11 +30,30 @@ export function getTeamSizes(total: number, playersPerTeam: number): number[] {
   return sizes;
 }
 
+// These companions apply only to the gincana team draw.
+export const TEAM_COMPANION_RULES = [
+  { participantId: "0pAgpLw2v0fX8jSAOa4S", companionIds: ["8XMSxkx4o76ovr8ZbXGt", "QinPsdEHNsXIVE8m8Piy"] },
+  { participantId: "FJqwCjA3770jm14dXQKC", companionIds: ["4BLEK67LGLBqGHXZUafB", "JHhttKvVQ6adlEP0VYst"] },
+  { participantId: "s94PdCMZ7iHdK1A4VTmt", companionIds: ["A6a8F2BPiWITLBDmOE11"] },
+];
+
+export function getTeamSelectionError(members: TeamMember[]): string {
+  for (const rule of TEAM_COMPANION_RULES) {
+    const participant = members.find(member => member.id === rule.participantId);
+    if (participant && !members.some(member => rule.companionIds.includes(member.id))) {
+      return `Selecione também um dos acompanhantes de ${participant.name} para formar as equipes.`;
+    }
+  }
+  return "";
+}
+
 export function drawTeams(members: TeamMember[], playersPerTeam: number): GincanaTeam[] {
   if (!Number.isSafeInteger(playersPerTeam) || playersPerTeam < 1 || members.length < 1) {
     throw new Error("Selecione participantes e informe um número inteiro de jogadores por equipe maior que zero.");
   }
   if (new Set(members.map(({ id }) => id)).size !== members.length) throw new Error("Existem participantes repetidos.");
+  const selectionError = getTeamSelectionError(members);
+  if (selectionError) throw new Error(selectionError);
   function shuffle<T>(items: T[]) {
     const result = [...items];
     for (let i = result.length - 1; i > 0; i--) {
@@ -43,14 +62,55 @@ export function drawTeams(members: TeamMember[], playersPerTeam: number): Gincan
     }
     return result;
   }
-  const shuffled = shuffle(members);
-  let offset = 0;
-  return getTeamSizes(members.length, playersPerTeam).map((size, index) => {
-    const team = {
-      ...getTeamIdentity(index),
-      members: shuffled.slice(offset, offset + size).map(({ id, name }) => ({ id, name })),
-    };
-    offset += size;
-    return team;
-  });
+  const sizes = getTeamSizes(members.length, playersPerTeam);
+  const rules = shuffle(TEAM_COMPANION_RULES.filter(rule => members.some(member => member.id === rule.participantId)));
+  const chosenPairs: string[][] = [];
+  let result: TeamMember[][] | null = null;
+
+  // Try all allowed companion choices and placements, so a valid selection never
+  // fails just because an unlucky shuffle put a parent in a full team.
+  function placePairs() {
+    const teams: TeamMember[][] = sizes.map(() => []);
+    const pairedIds = new Set(chosenPairs.flat());
+    function place(index: number): boolean {
+      if (index === chosenPairs.length) {
+        const singles = shuffle(members.filter(member => !pairedIds.has(member.id)));
+        for (let i = 0; i < teams.length; i++) {
+          while (teams[i].length < sizes[i]) teams[i].push(singles.pop()!);
+          teams[i] = shuffle(teams[i]);
+        }
+        result = teams;
+        return true;
+      }
+      const pair = chosenPairs[index].map(id => members.find(member => member.id === id)!);
+      const tried = new Set<number>();
+      for (const i of shuffle(sizes.map((_, i) => i))) {
+        const space = sizes[i] - teams[i].length;
+        if (space < pair.length || tried.has(space)) continue;
+        tried.add(space);
+        teams[i].push(...pair);
+        if (place(index + 1)) return true;
+        teams[i].splice(-pair.length);
+      }
+      return false;
+    }
+    return place(0);
+  }
+  function chooseCompanions(index: number): boolean {
+    if (index === rules.length) return placePairs();
+    const rule = rules[index];
+    for (const companionId of shuffle(rule.companionIds.filter(id => members.some(member => member.id === id)))) {
+      chosenPairs.push([rule.participantId, companionId]);
+      if (chooseCompanions(index + 1)) return true;
+      chosenPairs.pop();
+    }
+    return false;
+  }
+  if (!chooseCompanions(0) || !result) {
+    throw new Error("Não é possível manter os acompanhantes juntos com esse tamanho de equipe. Aumente o número de jogadores por equipe.");
+  }
+  return (result as TeamMember[][]).map((team, index) => ({
+    ...getTeamIdentity(index),
+    members: team.map(({ id, name }) => ({ id, name })),
+  }));
 }
