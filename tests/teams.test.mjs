@@ -62,13 +62,13 @@ function assertFamilies(teams, rules = familyRules) {
   for (const [id, companions] of rules) {
     const team = teams.find(team => team.members.some(member => member.id === id));
     assert.ok(team);
-    assert.ok(team.members.some(member => companions.includes(member.id)));
+    for (const companion of companions) assert.ok(team.members.some(member => member.id === companion));
   }
 }
 test('every repeated team draw keeps each child and the fixed pair with their companions', () => {
   const ids = [...familyRules.flatMap(([id, companions]) => [id, ...companions]), ...Array.from({ length: 9 }, (_, i) => `other-${i}`)];
   const before = JSON.stringify(ids);
-  for (const size of [2, 3, 4, 5, 20]) {
+  for (const size of [3, 4, 5, 20]) {
     for (let attempt = 0; attempt < 50; attempt++) {
       const teams = drawTeams(toMembers(ids), size);
       assertFamilies(teams);
@@ -95,4 +95,16 @@ test('missing required companions and impossible team capacities fail without sp
   assert.throws(() => drawTeams(paired, 1), /tamanho de equipe/);
   assert.throws(() => drawTeams(paired, 3), /tamanho de equipe/);
   assertFamilies(drawTeams(paired, 2));
+});
+
+test('all selected companions stay together and an undersized team cannot split them', () => {
+  const [child, parents] = familyRules[0];
+  const players = toMembers([child, ...parents, 'a', 'b', 'c']);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const teams = drawTeams(players, 3);
+    assertFamilies(teams, [[child, parents]]);
+    assert.equal(teams.length, 2);
+    assert.ok(teams.every(team => team.members.length === 3));
+  }
+  assert.throws(() => drawTeams(players, 2), /tamanho de equipe/);
 });

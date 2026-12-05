@@ -31,7 +31,7 @@ import ParticipantModal from "@/components/ParticipantModal";
 import RevealModal from "@/components/RevealModal";
 import { APP_YEAR, IS_TEST_MODE, runFirebaseWrite } from "@/lib/app-config";
 import { getOrCreatePrivateDraw } from "@/lib/secret-draw";
-import { randomIndex } from "@/utils/draw";
+import { randomIndex, canPickSecret } from "@/utils/draw";
 import {
   decryptPicked,
   drawSessionKey,
@@ -287,9 +287,9 @@ export default function HomePage() {
       if (!IS_TEST_MODE) await ensureDrawsOpen();
       let choice: User | undefined;
       if (IS_TEST_MODE) {
-        const candidates = users.filter((user) => user.id !== userId);
+        const candidates = users.filter((user) => canPickSecret(userId, user.id));
         if (!candidates.length)
-          throw new Error("São necessários pelo menos dois participantes.");
+          throw new Error("Não há participantes disponíveis para este sorteio respeitando as restrições.");
         choice = candidates[randomIndex(candidates.length)];
         setTestPicked(choice);
       } else {

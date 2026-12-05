@@ -136,3 +136,21 @@ test('missing keys and encryption errors leave every original record untouched',
     assert.equal(records.get('users/alice').picked, undefined);
   }
 });
+
+test('the restricted giver never picks the blocked recipient, and the reverse stays allowed', () => {
+  const giver = 'ByICHJ4DA4HADN3LRRom';
+  const blocked = 'qDcdpiWIDJPX6Ut1QGZA';
+  const ids = [giver, blocked, 'third', 'fourth'];
+  for (let i = 0; i < 100; i++) {
+    const assignments = draw.assignParticipants(ids);
+    assert.notEqual(assignments[giver], blocked);
+    assert.equal(new Set(Object.values(assignments)).size, ids.length);
+    for (const id of ids) assert.notEqual(assignments[id], id);
+  }
+  assert.equal(draw.canPickSecret(giver, blocked), false);
+  assert.equal(draw.canPickSecret(blocked, giver), true);
+  assert.equal(draw.assignParticipants(ids, { [blocked]: giver })[blocked], giver);
+  assert.throws(() => draw.assignParticipants(ids, { [giver]: blocked }));
+  assert.throws(() => draw.assignParticipants([giver, blocked]));
+  assert.throws(() => draw.assignParticipants([giver, blocked, 'third'], { third: giver }));
+});

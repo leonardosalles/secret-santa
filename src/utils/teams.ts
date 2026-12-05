@@ -63,17 +63,29 @@ export function drawTeams(members: TeamMember[], playersPerTeam: number): Gincan
     return result;
   }
   const sizes = getTeamSizes(members.length, playersPerTeam);
-  const rules = shuffle(TEAM_COMPANION_RULES.filter(rule => members.some(member => member.id === rule.participantId)));
-  const chosenPairs: string[][] = [];
+  const selectedIds = new Set(members.map(member => member.id));
+  const groups: Set<string>[] = [];
+  for (const rule of TEAM_COMPANION_RULES) {
+    if (!selectedIds.has(rule.participantId)) continue;
+    const group = new Set([rule.participantId, ...rule.companionIds.filter(id => selectedIds.has(id))]);
+    // Merge overlapping rules so nobody can be duplicated or split across teams.
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if ([...groups[i]].some(id => group.has(id))) {
+        for (const id of groups[i]) group.add(id);
+        groups.splice(i, 1);
+      }
+    }
+    groups.push(group);
+  }
+  const companionGroups = shuffle(groups.map(group => [...group])).sort((a, b) => b.length - a.length);
   let result: TeamMember[][] | null = null;
 
-  // Try all allowed companion choices and placements, so a valid selection never
-  // fails just because an unlucky shuffle put a parent in a full team.
-  function placePairs() {
+  // Place entire companion groups before filling the remaining spots.
+  function placeGroups() {
     const teams: TeamMember[][] = sizes.map(() => []);
-    const pairedIds = new Set(chosenPairs.flat());
+    const pairedIds = new Set(companionGroups.flat());
     function place(index: number): boolean {
-      if (index === chosenPairs.length) {
+      if (index === companionGroups.length) {
         const singles = shuffle(members.filter(member => !pairedIds.has(member.id)));
         for (let i = 0; i < teams.length; i++) {
           while (teams[i].length < sizes[i]) teams[i].push(singles.pop()!);
@@ -82,31 +94,21 @@ export function drawTeams(members: TeamMember[], playersPerTeam: number): Gincan
         result = teams;
         return true;
       }
-      const pair = chosenPairs[index].map(id => members.find(member => member.id === id)!);
+      const group = companionGroups[index].map(id => members.find(member => member.id === id)!);
       const tried = new Set<number>();
       for (const i of shuffle(sizes.map((_, i) => i))) {
         const space = sizes[i] - teams[i].length;
-        if (space < pair.length || tried.has(space)) continue;
+        if (space < group.length || tried.has(space)) continue;
         tried.add(space);
-        teams[i].push(...pair);
+        teams[i].push(...group);
         if (place(index + 1)) return true;
-        teams[i].splice(-pair.length);
+        teams[i].splice(-group.length);
       }
       return false;
     }
     return place(0);
   }
-  function chooseCompanions(index: number): boolean {
-    if (index === rules.length) return placePairs();
-    const rule = rules[index];
-    for (const companionId of shuffle(rule.companionIds.filter(id => members.some(member => member.id === id)))) {
-      chosenPairs.push([rule.participantId, companionId]);
-      if (chooseCompanions(index + 1)) return true;
-      chosenPairs.pop();
-    }
-    return false;
-  }
-  if (!chooseCompanions(0) || !result) {
+  if (!placeGroups() || !result) {
     throw new Error("Não é possível manter os acompanhantes juntos com esse tamanho de equipe. Aumente o número de jogadores por equipe.");
   }
   return (result as TeamMember[][]).map((team, index) => ({
