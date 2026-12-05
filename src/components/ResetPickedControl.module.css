@@ -1,0 +1,13 @@
+.card { padding:24px; border:1px solid #9f654155; border-radius:20px; background:#211b1544; }
+.heading { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.heading span { font-size:10px; letter-spacing:2px; color:#e7bd91; }
+.heading h3 { margin:8px 0; font-size:18px; font-weight:600; }
+.heading p, .confirm p { color:#b4b5a7; font-size:13px; line-height:1.6; }
+.reset { display:flex; align-items:center; justify-content:center; gap:8px; flex-shrink:0; border:1px solid #b5774d; border-radius:12px; padding:12px 16px; background:#5a321f; color:#ffe4cc; font-size:13px; font-weight:600; }
+.reset:hover:not(:disabled) { background:#754329; }
+.confirm { margin-top:18px; padding-top:18px; border-top:1px solid #9f654133; }
+.actions { display:flex; justify-content:flex-end; align-items:center; gap:18px; margin-top:16px; font-size:13px; }
+.error, .message { margin-top:14px; font-size:13px; line-height:1.6; }
+.error { color:#fca5a5; }.message { color:#b6e59b; }
+.spinner { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+@media(max-width:640px) { .heading { align-items:stretch; flex-direction:column; }.actions { flex-wrap:wrap; } }

@@ -25,6 +25,7 @@ import {
   limit,
 } from "firebase/firestore";
 import { db, getFirebaseErrorMessage } from "@/lib/firebase";
+import ResetPickedControl from "@/components/ResetPickedControl";
 import TeamsModal from "@/components/TeamsModal";
 import PreferencesModal from "@/components/PreferencesModal";
 import ParticipantModal from "@/components/ParticipantModal";
@@ -664,6 +665,14 @@ export default function HomePage() {
               )}
             </div>
           </section>
+          <ResetPickedControl userId={userId} onReset={() => {
+            setPrivatePickedId(null);
+            setTestPicked(null);
+            setParticipant(null);
+            setShowParticipant(false);
+            setUnlockError("");
+            setDrawError("");
+          }} />
           <section className="arena-entry">
             <div className="arena-entry-icon">
               <Trophy size={34} />
