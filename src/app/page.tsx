@@ -50,6 +50,11 @@ type User = {
   drawIdentity?: { publicKey: string };
 };
 
+function isStaleBuild(serverBuildId: unknown) {
+  const clientBuildId = process.env.NEXT_PUBLIC_BUILD_ID;
+  return Boolean(clientBuildId && typeof serverBuildId === "string" && serverBuildId && serverBuildId !== clientBuildId);
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState("home");
   const [showTeams, setShowTeams] = useState(false);
@@ -113,6 +118,10 @@ export default function HomePage() {
         if (!response.ok)
           throw new Error("Falha ao consultar a data do sorteio.");
         const status = await response.json();
+        if (isStaleBuild(status.buildId)) {
+          window.location.reload();
+          return;
+        }
         if (active) setDrawsUnlocked(status.unlocked === true);
       } catch {
         if (active) setDrawsUnlocked(false);
@@ -133,6 +142,10 @@ export default function HomePage() {
         "Não foi possível verificar a liberação. Tente novamente.",
       );
     const status = await response.json();
+    if (isStaleBuild(status.buildId)) {
+      window.location.reload();
+      throw new Error("Atualizando para a versão mais recente…");
+    }
     setDrawsUnlocked(status.unlocked === true);
     if (status.unlocked !== true)
       throw new Error(`Os sorteios serão liberados em ${DRAW_UNLOCK_LABEL}.`);

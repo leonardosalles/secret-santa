@@ -6,7 +6,11 @@ export const dynamic = "force-dynamic";
 
 export function GET() {
   return NextResponse.json(
-    { unlocked: IS_TEST_MODE || areDrawsOpen(), unlockAt: DRAW_UNLOCK_AT },
+    {
+      unlocked: IS_TEST_MODE || areDrawsOpen(),
+      unlockAt: DRAW_UNLOCK_AT,
+      buildId: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
