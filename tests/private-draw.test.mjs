@@ -70,7 +70,7 @@ test('migration preserves legacy results or refuses to modify conflicting ones',
   assert.throws(() => draw.assignParticipants(['a']));
 });
 
-function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption = false } = {}) {
+function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption = false, source = 'src/lib/secret-draw.ts' } = {}) {
   const records = new Map([
     ['users/alice', { name: 'Alice', drawIdentity: { publicKey: 'public-alice' } }],
     ['users/bob', { name: 'Bob', ...(missingKey ? {} : { drawIdentity: { publicKey: 'public-bob' } }) }],
@@ -97,7 +97,7 @@ function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption 
       return result;
     },
   };
-  const { outputText } = ts.transpileModule(readFileSync('src/lib/secret-draw.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } });
+  const { outputText } = ts.transpileModule(readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } });
   const exports = {};
   runInNewContext(outputText, { exports, require: (id) => {
     if (id === 'firebase/firestore') return firestore;
@@ -117,19 +117,20 @@ test('each click writes only the caller and repeat clicks do not write again', a
   const { exports, records, writes } = loadPrivateDraw({ missingKey: true });
   const bobBefore = JSON.stringify(records.get('users/bob'));
   assert.equal(await exports.getOrCreatePrivateDraw('alice'), 'bob');
-  assert.equal(writes(), 1);
-  assert.equal(JSON.stringify(records.get('users/bob')), bobBefore);
-  assert.equal(records.has('editions/2026/draws/secret'), false);
-  assert.equal(await exports.getOrCreatePrivateDraw('alice'), 'bob');
-  assert.equal(writes(), 1);
-  assert.equal(await exports.getOrCreatePrivateDraw('bob'), 'alice');
   assert.equal(writes(), 2);
+  assert.equal(JSON.stringify(records.get('users/bob')), bobBefore);
+  assert.equal(records.get('editions/2026/draws/secret').mode, 'individual');
+  assert.equal(await exports.getOrCreatePrivateDraw('alice'), 'bob');
+  assert.equal(writes(), 2);
+  assert.equal(await exports.getOrCreatePrivateDraw('bob'), 'alice');
+  assert.equal(writes(), 3);
 });
 
 test('own encrypted result is reused but unknown encrypted recipients block a new draw', async () => {
   const legacy = { version: 1, year: '2026', ciphertext: 'saved' };
   const state = loadPrivateDraw({ missingKey: true });
   state.records.set('users/alice', { picked: legacy });
+  state.records.set('editions/2026/draws/secret', { mode: 'individual' });
   assert.equal(await state.exports.getOrCreatePrivateDraw('alice'), legacy);
   await assert.rejects(state.exports.getOrCreatePrivateDraw('bob'), /cifrados/);
   assert.equal(state.writes(), 0);
@@ -165,7 +166,6 @@ test('individual clicks finish in any order without duplicate recipients or writ
   for (let attempt = 0; attempt < 60; attempt++) {
     const state = loadPrivateDraw({ missingKey: true });
     for (const id of ids) state.records.set(`users/${id}`, { name: id });
-    // An old edition marker must never block individual clicks after a reset.
     state.records.set('editions/2026/draws/secret', { version: 2 });
     const order = [...ids.slice(attempt % ids.length), ...ids.slice(0, attempt % ids.length)];
     const recipients = new Set();
@@ -180,4 +180,20 @@ test('individual clicks finish in any order without duplicate recipients or writ
     }
     assert.equal(recipients.size, ids.length);
   }
+});
+
+test('a stale tab running the old all-at-once draw cannot overwrite anyone once the guard exists', async () => {
+  const state = loadPrivateDraw({ missingKey: true });
+  for (const id of ['alice', 'bob', 'third']) state.records.set(`users/${id}`, { name: id });
+  assert.equal(await state.exports.getOrCreatePrivateDraw('alice') !== undefined, true);
+  const snapshot = JSON.stringify([...state.records]);
+  const writesBefore = state.writes();
+  const legacy = loadPrivateDraw({ missingKey: true, source: 'tests/fixtures/legacy-secret-draw.ts.txt' });
+  legacy.records.clear();
+  for (const [path, value] of state.records) legacy.records.set(path, value);
+  await assert.rejects(legacy.exports.getOrCreatePrivateDraw('bob'), /não faz parte/);
+  assert.equal(await legacy.exports.getOrCreatePrivateDraw('alice'), state.records.get('users/alice').picked);
+  assert.equal(legacy.writes(), 0);
+  assert.equal(JSON.stringify([...legacy.records]), snapshot);
+  assert.equal(state.writes(), writesBefore);
 });

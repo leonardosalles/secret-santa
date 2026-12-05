@@ -22,7 +22,7 @@ function load({ testMode = false, fail = false } = {}) {
     if (id === './firebase') return { db: {} };
     if (id === './app-config') return { APP_YEAR: '2026', IS_TEST_MODE: testMode, runFirebaseWrite: async write => { if (!testMode) await write(); } };
     if (id === 'firebase/firestore') return {
-      collection: () => 'users', doc: (_db, ...parts) => parts.join('/'), deleteField: () => deletedField,
+      collection: () => 'users', doc: (_db, ...parts) => parts.join('/'), deleteField: () => deletedField, serverTimestamp: () => 'server-time',
       getDocsFromServer: async () => { reads++; return { size: 2, docs: ['users/alice', 'users/bob'].map(ref => ({ ref })) }; },
       runTransaction: async (_db, callback) => {
         const operations = [];
@@ -34,6 +34,7 @@ function load({ testMode = false, fail = false } = {}) {
             records.set(ref, data);
           }),
           delete: ref => operations.push(() => records.delete(ref)),
+          set: (ref, fields) => operations.push(() => records.set(ref, fields)),
         });
         if (fail) throw new Error('permission-denied');
         operations.forEach(operation => operation());
@@ -53,13 +54,13 @@ test('only the organizer can invoke reset; other accounts cannot even read Fireb
     assert.equal(state.commits(), 0);
   }
 });
-test('organizer reset clears all picks and the marker while preserving profiles and gincana', async () => {
+test('organizer reset clears all picks and keeps the legacy guard marker while preserving profiles and gincana', async () => {
   const state = load();
   assert.equal(await state.reset(admin), 2);
   assert.equal(state.commits(), 1);
   assert.deepEqual(state.records.get('users/alice'), { name: 'Alice', passwordHash: 'hash', preferences: ['book'] });
   assert.deepEqual(state.records.get('users/bob'), { name: 'Bob' });
-  assert.equal(state.records.has('editions/2026/draws/secret'), false);
+  assert.equal(state.records.get('editions/2026/draws/secret').mode, 'individual');
   assert.deepEqual(state.records.get('editions/2026/teamDraws/one'), { teams: ['Alfa'] });
   assert.deepEqual(state.records.get('editions/2026/starterDraws/one'), { participantId: 'alice' });
 });

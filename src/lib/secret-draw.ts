@@ -1,18 +1,27 @@
-import { collection, getDocsFromServer, runTransaction } from "firebase/firestore";
+import { collection, doc, getDocsFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "./firebase";
 import { APP_YEAR, IS_TEST_MODE } from "./app-config";
 import { type EncryptedPicked } from "@/utils/crypto";
 import { pickParticipant } from "@/utils/draw";
 
+export function legacyDrawGuardRef() {
+  return doc(db, "editions", APP_YEAR, "draws", "secret");
+}
+
+export function legacyDrawGuard() {
+  return { year: APP_YEAR, version: 3, mode: "individual", updatedAt: serverTimestamp() };
+}
+
 export async function getOrCreatePrivateDraw(userId: string): Promise<string | EncryptedPicked> {
   if (IS_TEST_MODE) throw new Error("O modo teste não grava sorteios.");
   const roster = await getDocsFromServer(collection(db, "users"));
+  const guardRef = legacyDrawGuardRef();
   return runTransaction(db, async (transaction) => {
-    // Reading every result makes simultaneous clicks conflict and retry safely:
-    // two users cannot commit the same recipient.
+    const guard = await transaction.get(guardRef);
     const snapshots = await Promise.all(roster.docs.map(user => transaction.get(user.ref)));
     const me = snapshots.find(user => user.id === userId);
     if (!me?.exists()) throw new Error("Participante não encontrado.");
+    if (!guard.exists()) transaction.set(guardRef, legacyDrawGuard());
     const existing = me.data()?.picked as string | EncryptedPicked | undefined;
     if (typeof existing === "string" && existing) return existing;
     if (existing && typeof existing === "object" && existing.year === APP_YEAR) return existing;
@@ -26,7 +35,6 @@ export async function getOrCreatePrivateDraw(userId: string): Promise<string | E
       }
     }
     const picked = pickParticipant(snapshots.map(user => user.id), userId, fixed);
-    // Only the person who clicked gets a result. No edition-wide draw or writes.
     transaction.update(me.ref, { picked });
     return picked;
   });
