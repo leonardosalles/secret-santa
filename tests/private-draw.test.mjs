@@ -113,28 +113,36 @@ function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption 
   return { records, exports, writes: () => writes };
 }
 
-test('one atomic draw stores opaque picked values and later requests reuse them', async () => {
-  const { exports, records, writes } = loadPrivateDraw();
+test('one atomic draw stores assignments without keys and later requests reuse them', async () => {
+  const { exports, records, writes } = loadPrivateDraw({ missingKey: true });
   const first = await exports.getOrCreatePrivateDraw('alice');
-  assert.equal(first.ciphertext, 'opaque-alice');
+  assert.equal(first, 'bob');
   assert.equal(writes(), 3);
   const edition = records.get('editions/2026/draws/secret');
-  assert.equal(edition.version, 1);
+  assert.equal(edition.version, 2);
   assert.equal('assignments' in edition, false);
-  for (const id of ['alice', 'bob']) assert.equal(typeof records.get(`users/${id}`).picked, 'object');
+  for (const id of ['alice', 'bob']) assert.equal(typeof records.get(`users/${id}`).picked, 'string');
   const second = await exports.getOrCreatePrivateDraw('bob');
-  assert.equal(second.ciphertext, 'opaque-bob');
+  assert.equal(second, 'alice');
   assert.equal(writes(), 3);
 });
 
-test('missing keys and encryption errors leave every original record untouched', async () => {
-  for (const options of [{ missingKey: true }, { failEncryption: true }]) {
-    const { exports, records, writes } = loadPrivateDraw(options);
-    await assert.rejects(exports.getOrCreatePrivateDraw('alice'));
-    assert.equal(writes(), 0);
-    assert.equal(records.size, 2);
-    assert.equal(records.get('users/alice').picked, undefined);
-  }
+test('legacy results are reused and orphaned ciphertext is never overwritten', async () => {
+  const legacy = { version: 1, year: '2026', ciphertext: 'saved' };
+  const state = loadPrivateDraw({ missingKey: true });
+  state.records.set('users/alice', { picked: legacy });
+  await assert.rejects(state.exports.getOrCreatePrivateDraw('alice'), /cifrados sem/);
+  assert.equal(state.writes(), 0);
+  state.records.set('editions/2026/draws/secret', { version: 1 });
+  assert.equal(await state.exports.getOrCreatePrivateDraw('alice'), legacy);
+  assert.equal(state.writes(), 0);
+});
+
+test('legacy plaintext assignments are preserved when starting an edition', async () => {
+  const state = loadPrivateDraw({ missingKey: true });
+  state.records.set('users/alice', { picked: 'bob' });
+  assert.equal(await state.exports.getOrCreatePrivateDraw('bob'), 'alice');
+  assert.equal(state.records.get('users/alice').picked, 'bob');
 });
 
 test('the restricted giver never picks the blocked recipient, and the reverse stays allowed', () => {

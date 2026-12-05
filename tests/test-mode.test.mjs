@@ -45,7 +45,7 @@ test('private draw rejects before reading or writing Firebase in test mode', asy
   await assert.rejects(exports.getOrCreatePrivateDraw('alice'), /modo teste não grava/);
 });
 
-test('test-mode login with an empty picked prepares only a local session', async () => {
+test('login without an encrypted result does not generate keys or write a session', async () => {
   const { outputText } = ts.transpileModule(readFileSync('src/lib/draw-session.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } });
   const exports = {};
   const saved = new Map();
@@ -64,5 +64,27 @@ test('test-mode login with an empty picked prepares only a local session', async
     throw new Error(`Unexpected module ${id}`);
   } });
   await exports.prepareDrawSession('alice', 'password');
-  assert.equal(saved.get('secret-draw-key:alice'), 'local-only');
+  assert.equal(saved.size, 0);
+});
+
+test('old encrypted results unlock only the current participant key without Firebase writes', async () => {
+  const { outputText } = ts.transpileModule(readFileSync('src/lib/draw-session.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } });
+  const exports = {};
+  const saved = new Map();
+  runInNewContext(outputText, { exports, sessionStorage: { setItem: (key, value) => saved.set(key, value) }, require: id => {
+    if (id === './firebase') return { db: {} };
+    if (id === 'firebase/firestore') return {
+      doc: () => 'users/alice', getDoc: async () => ({ data: () => ({ picked: { ciphertext: 'old' }, drawIdentity: { privateKey: 'vault' } }) }),
+    };
+    if (id === '@/utils/crypto') return {
+      drawSessionKey: id => `key:${id}`,
+      unlockDrawIdentity: async (password, id, vault) => {
+        assert.equal(password, 'password'); assert.equal(id, 'alice'); assert.equal(vault, 'vault');
+        return 'unlocked';
+      },
+    };
+    throw new Error(`Unexpected module ${id}`);
+  } });
+  await exports.prepareDrawSession('alice', 'password');
+  assert.equal(saved.get('key:alice'), 'unlocked');
 });

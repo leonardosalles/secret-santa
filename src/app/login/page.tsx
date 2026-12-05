@@ -72,7 +72,7 @@ export default function LoginPage() {
       await prepareDrawSession(selectedUser.id, password);
       doLogin(selectedUser.id);
     } catch {
-      setMessage("Não foi possível desbloquear sua chave privada. Confira a senha e tente novamente. Sua chave não foi substituída.");
+      setMessage("Não foi possível entrar. Confira a conexão e a senha. Se você já tinha um resultado cifrado, a senha original é necessária para abri-lo.");
     } finally {
       setSubmitting(false);
     }

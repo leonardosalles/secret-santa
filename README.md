@@ -30,19 +30,15 @@ pnpm exec tsc --noEmit
 pnpm run build
 ```
 
-## Privacidade dos pares
+## Sorteio do amigo secreto
 
-O campo `users/{id}.picked` passa a guardar um objeto cifrado com RSA-OAEP/SHA-256, vinculado ao participante e à edição. A chave pública fica em `drawIdentity.publicKey`; a chave privada fica cifrada com AES-256-GCM e uma chave derivada da senha por PBKDF2-SHA-256 (600.000 iterações, salt aleatório). A senha e a chave privada aberta não são gravadas no Firebase. O hash de login usa outro salt e não serve como chave de decriptação.
+O primeiro sorteio real gera todos os pares em uma transação e salva o ID sorteado em `users/{id}.picked`, junto com o marcador `editions/{ano}/draws/secret` (versão 2). Ninguém precisa entrar ou preparar chaves antes. Os próximos acessos reutilizam o resultado salvo. Cada pessoa tira outra, sem repetir destinatários, respeitando as restrições configuradas.
 
-Todos precisam entrar novamente uma vez, fora do modo teste, para preparar suas chaves. A chave privada desbloqueada fica no `sessionStorage` da própria aba e é removida ao sair. Sem essa sessão, é necessário entrar com a senha novamente. Não há chave mestra nem recuperação administrativa do resultado se a senha/chave for perdida.
+Os novos resultados ficam em texto no Firestore: quem tem acesso direto ao banco pode ler os pares. Senhas continuam armazenadas como hash. O login não gera mais chaves individuais.
 
-No primeiro sorteio real, uma transação gera e cifra todos os pares e cria o marcador `editions/{ano}/draws/secret`. Os próximos acessos apenas abrem o resultado existente, sem refazer o sorteio. Todos os IDs sorteados são únicos e ninguém tira a si mesmo. Participantes adicionados depois não entram automaticamente numa edição já sorteada.
+Resultados antigos cifrados de uma edição já iniciada são preservados e abertos pela senha original do próprio participante. Resultados antigos em texto são mantidos como pares fixos ao completar uma edição. Objetos cifrados sem marcador de edição bloqueiam a geração para evitar sobrescrever resultados irrecuperáveis. Não há migração nem novo sorteio automático de uma edição já salva.
 
-Resultados antigos em texto aberto são preservados como pares fixos e migrados juntos nessa primeira transação, depois que todos tiverem suas chaves. Se os dados antigos tiverem conflitos ou não permitirem completar o sorteio, a operação falha sem alterar resultados. Até essa migração, os valores antigos ainda são legíveis no banco. Eles não são apagados de backups, exportações ou cópias anteriores. O app não realiza uma migração em produção durante o desenvolvimento.
-
-**Limite da proteção:** isto protege a leitura do banco em repouso. Não prova sigilo contra o dono da aplicação: quem controla o código pode capturar senhas, trocar chaves ou inspecionar os pares durante a geração no navegador que inicia o sorteio. Senhas fracas continuam sujeitas a tentativas offline. A autenticação atual por cookie e as regras do Firestore também não foram substituídas por esta mudança. Para uma garantia contra o organizador ativo, é necessário um sorteador independente ou protocolo distribuído auditado.
-
-As regras do Firestore precisam permitir a transação que atualiza `picked` dos participantes e cria o marcador da edição, além da preparação de `drawIdentity` no login. Essas regras não são alteradas automaticamente pelo app.
+As regras do Firestore precisam permitir a transação que atualiza `picked` e cria o marcador. Participantes adicionados depois não entram automaticamente numa edição já sorteada. No modo teste, nada é gravado.
 
 ## Equipes da gincana
 

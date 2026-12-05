@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import ts from 'typescript';
 function load(path, require = () => {}) {
-  const { outputText } = ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+  const { outputText } = ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } });
   const exports = {};
   runInNewContext(outputText, { exports, require, crypto: webcrypto, Uint32Array });
   return exports;
@@ -94,7 +94,7 @@ test('missing required companions and impossible team capacities fail without sp
   const paired = toMembers(familyRules.flatMap(([child, parents]) => [child, parents[0]]));
   assert.throws(() => drawTeams(paired, 1), /tamanho de equipe/);
   assert.throws(() => drawTeams(paired, 3), /tamanho de equipe/);
-  assertFamilies(drawTeams(paired, 2));
+  assertFamilies(drawTeams(paired, 2), familyRules.map(([child, parents]) => [child, [parents[0]]]));
 });
 
 test('all selected companions stay together and an undersized team cannot split them', () => {

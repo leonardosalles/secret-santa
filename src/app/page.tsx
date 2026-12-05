@@ -237,9 +237,7 @@ export default function HomePage() {
       setUnlockError("");
       if (!me.picked) return;
       if (typeof me.picked === "string") {
-        setUnlockError(
-          "Este resultado antigo ainda está em texto aberto. Ele será preservado e cifrado quando todos prepararem suas chaves e o sorteio da edição for iniciado.",
-        );
+        setPrivatePickedId(me.picked);
         return;
       }
       if (me.picked.year !== APP_YEAR) return;
@@ -293,13 +291,15 @@ export default function HomePage() {
         choice = candidates[randomIndex(candidates.length)];
         setTestPicked(choice);
       } else {
-        const key = sessionStorage.getItem(drawSessionKey(userId));
-        if (!key)
-          throw new Error(
-            "Entre novamente com sua senha para desbloquear sua chave privada.",
-          );
-        const encrypted = await getOrCreatePrivateDraw(userId);
-        const id = await decryptPicked(key, encrypted, userId, APP_YEAR);
+        const picked = await getOrCreatePrivateDraw(userId);
+        let id: string;
+        if (typeof picked === "string") {
+          id = picked;
+        } else {
+          const key = sessionStorage.getItem(drawSessionKey(userId));
+          if (!key) throw new Error("Entre novamente para abrir seu resultado antigo cifrado.");
+          id = await decryptPicked(key, picked, userId, APP_YEAR);
+        }
         choice = users.find((user) => user.id === id);
         if (!choice)
           throw new Error("O participante sorteado não está disponível.");
