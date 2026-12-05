@@ -84,7 +84,7 @@ function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption 
   const firestore = {
     collection: (_db, ...parts) => parts.join('/'),
     doc: (_db, ...parts) => ({ path: parts.join('/'), id: parts.at(-1) }),
-    getDocsFromServer: async () => ({ docs: ['users/alice', 'users/bob'].map(snapshot) }),
+    getDocsFromServer: async () => ({ docs: [...records.keys()].filter(path => path.startsWith('users/')).map(snapshot) }),
     serverTimestamp: () => 'server-time',
     runTransaction: async (_db, callback) => {
       const pending = [];
@@ -113,28 +113,25 @@ function loadPrivateDraw({ testMode = false, missingKey = false, failEncryption 
   return { records, exports, writes: () => writes };
 }
 
-test('one atomic draw stores assignments without keys and later requests reuse them', async () => {
+test('each click writes only the caller and repeat clicks do not write again', async () => {
   const { exports, records, writes } = loadPrivateDraw({ missingKey: true });
-  const first = await exports.getOrCreatePrivateDraw('alice');
-  assert.equal(first, 'bob');
-  assert.equal(writes(), 3);
-  const edition = records.get('editions/2026/draws/secret');
-  assert.equal(edition.version, 2);
-  assert.equal('assignments' in edition, false);
-  for (const id of ['alice', 'bob']) assert.equal(typeof records.get(`users/${id}`).picked, 'string');
-  const second = await exports.getOrCreatePrivateDraw('bob');
-  assert.equal(second, 'alice');
-  assert.equal(writes(), 3);
+  const bobBefore = JSON.stringify(records.get('users/bob'));
+  assert.equal(await exports.getOrCreatePrivateDraw('alice'), 'bob');
+  assert.equal(writes(), 1);
+  assert.equal(JSON.stringify(records.get('users/bob')), bobBefore);
+  assert.equal(records.has('editions/2026/draws/secret'), false);
+  assert.equal(await exports.getOrCreatePrivateDraw('alice'), 'bob');
+  assert.equal(writes(), 1);
+  assert.equal(await exports.getOrCreatePrivateDraw('bob'), 'alice');
+  assert.equal(writes(), 2);
 });
 
-test('legacy results are reused and orphaned ciphertext is never overwritten', async () => {
+test('own encrypted result is reused but unknown encrypted recipients block a new draw', async () => {
   const legacy = { version: 1, year: '2026', ciphertext: 'saved' };
   const state = loadPrivateDraw({ missingKey: true });
   state.records.set('users/alice', { picked: legacy });
-  await assert.rejects(state.exports.getOrCreatePrivateDraw('alice'), /cifrados sem/);
-  assert.equal(state.writes(), 0);
-  state.records.set('editions/2026/draws/secret', { version: 1 });
   assert.equal(await state.exports.getOrCreatePrivateDraw('alice'), legacy);
+  await assert.rejects(state.exports.getOrCreatePrivateDraw('bob'), /cifrados/);
   assert.equal(state.writes(), 0);
 });
 
@@ -161,4 +158,26 @@ test('the restricted giver never picks the blocked recipient, and the reverse st
   assert.throws(() => draw.assignParticipants(ids, { [giver]: blocked }));
   assert.throws(() => draw.assignParticipants([giver, blocked]));
   assert.throws(() => draw.assignParticipants([giver, blocked, 'third'], { third: giver }));
+});
+
+test('individual clicks finish in any order without duplicate recipients or writing ahead', async () => {
+  const ids = ['alice', 'bob', 'third', 'fourth', 'ByICHJ4DA4HADN3LRRom', 'qDcdpiWIDJPX6Ut1QGZA'];
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const state = loadPrivateDraw({ missingKey: true });
+    for (const id of ids) state.records.set(`users/${id}`, { name: id });
+    // An old edition marker must never block individual clicks after a reset.
+    state.records.set('editions/2026/draws/secret', { version: 2 });
+    const order = [...ids.slice(attempt % ids.length), ...ids.slice(0, attempt % ids.length)];
+    const recipients = new Set();
+    for (let index = 0; index < order.length; index++) {
+      const id = order[index];
+      const target = await state.exports.getOrCreatePrivateDraw(id);
+      assert.equal(draw.canPickSecret(id, target), true);
+      assert.equal(recipients.has(target), false);
+      recipients.add(target);
+      assert.equal(state.writes(), index + 1);
+      for (const waiting of order.slice(index + 1)) assert.equal(state.records.get(`users/${waiting}`).picked, undefined);
+    }
+    assert.equal(recipients.size, ids.length);
+  }
 });

@@ -1,34 +1,33 @@
-import { collection, doc, getDocsFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, getDocsFromServer, runTransaction } from "firebase/firestore";
 import { db } from "./firebase";
 import { APP_YEAR, IS_TEST_MODE } from "./app-config";
 import { type EncryptedPicked } from "@/utils/crypto";
-
-import { assignParticipants } from "@/utils/draw";
+import { pickParticipant } from "@/utils/draw";
 
 export async function getOrCreatePrivateDraw(userId: string): Promise<string | EncryptedPicked> {
   if (IS_TEST_MODE) throw new Error("O modo teste não grava sorteios.");
   const roster = await getDocsFromServer(collection(db, "users"));
-  const editionRef = doc(db, "editions", APP_YEAR, "draws", "secret");
   return runTransaction(db, async (transaction) => {
-    const edition = await transaction.get(editionRef);
-    const snapshots = await Promise.all(roster.docs.map((user) => transaction.get(user.ref)));
-    const me = snapshots.find((user) => user.id === userId);
+    // Reading every result makes simultaneous clicks conflict and retry safely:
+    // two users cannot commit the same recipient.
+    const snapshots = await Promise.all(roster.docs.map(user => transaction.get(user.ref)));
+    const me = snapshots.find(user => user.id === userId);
     if (!me?.exists()) throw new Error("Participante não encontrado.");
-    if (edition.exists()) {
-      const picked = me.data()?.picked as string | EncryptedPicked | undefined;
-      if (!picked || (typeof picked !== "string" && picked.year !== APP_YEAR)) throw new Error("Você não faz parte do sorteio desta edição. Nenhum resultado foi alterado.");
-      return picked;
-    }
+    const existing = me.data()?.picked as string | EncryptedPicked | undefined;
+    if (typeof existing === "string" && existing) return existing;
+    if (existing && typeof existing === "object" && existing.year === APP_YEAR) return existing;
     const fixed: Record<string, string> = Object.create(null);
     for (const user of snapshots) {
+      if (!user.exists()) throw new Error("A lista de participantes mudou. Atualize a página e tente novamente.");
       const picked = user.data()?.picked;
       if (typeof picked === "string" && picked) fixed[user.id] = picked;
-      if (picked && typeof picked === "object" && picked.year === APP_YEAR) throw new Error("Há resultados cifrados sem o registro da edição. Nenhum resultado foi alterado.");
+      if (picked && typeof picked === "object" && picked.year === APP_YEAR) {
+        throw new Error("Há resultados antigos cifrados que impedem verificar os nomes disponíveis. Nenhum resultado foi alterado.");
+      }
     }
-    const assignments = assignParticipants(snapshots.map((user) => user.id), fixed);
-    // Commit every pair together; no participant keys or prior login required.
-    for (const user of snapshots) transaction.update(user.ref, { picked: assignments[user.id] });
-    transaction.set(editionRef, { year: APP_YEAR, participantIds: snapshots.map((user) => user.id), version: 2, createdAt: serverTimestamp() });
-    return assignments[userId];
+    const picked = pickParticipant(snapshots.map(user => user.id), userId, fixed);
+    // Only the person who clicked gets a result. No edition-wide draw or writes.
+    transaction.update(me.ref, { picked });
+    return picked;
   });
 }

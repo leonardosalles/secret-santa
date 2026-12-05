@@ -32,13 +32,13 @@ pnpm run build
 
 ## Sorteio do amigo secreto
 
-O primeiro sorteio real gera todos os pares em uma transação e salva o ID sorteado em `users/{id}.picked`, junto com o marcador `editions/{ano}/draws/secret` (versão 2). Ninguém precisa entrar ou preparar chaves antes. Os próximos acessos reutilizam o resultado salvo. Cada pessoa tira outra, sem repetir destinatários, respeitando as restrições configuradas.
+Cada participante clica para sortear apenas o próprio amigo secreto. A transação lê os resultados existentes para evitar destinatários repetidos, mas grava somente `users/{id}.picked` de quem clicou. Nenhum par dos demais participantes é gerado ou reservado. Clicar novamente reutiliza o resultado existente.
 
-Os novos resultados ficam em texto no Firestore: quem tem acesso direto ao banco pode ler os pares. Senhas continuam armazenadas como hash. O login não gera mais chaves individuais.
+O sorteio respeita as restrições configuradas e verifica se ainda é possível completar os cliques futuros sem deixar alguém preso com o próprio nome. Cliques simultâneos são protegidos pela transação do Firestore. Não depende de chaves ou login dos demais participantes, nem de marcador de edição.
 
-Resultados antigos cifrados de uma edição já iniciada são preservados e abertos pela senha original do próprio participante. Resultados antigos em texto são mantidos como pares fixos ao completar uma edição. Objetos cifrados sem marcador de edição bloqueiam a geração para evitar sobrescrever resultados irrecuperáveis. Não há migração nem novo sorteio automático de uma edição já salva.
+Os resultados ficam em texto no Firestore: quem tem acesso direto ao banco pode ler os pares. Senhas continuam como hash. Resultados antigos cifrados do próprio participante ainda podem ser abertos pela senha original; resultados cifrados de terceiros bloqueiam novos sorteios porque não permitem identificar destinatários já usados.
 
-As regras do Firestore precisam permitir a transação que atualiza `picked` e cria o marcador. Participantes adicionados depois não entram automaticamente numa edição já sorteada. No modo teste, nada é gravado.
+As regras do Firestore precisam permitir a leitura dos participantes e a atualização de `picked` de quem clicou. No modo teste, nada é gravado.
 
 ## Equipes da gincana
 
